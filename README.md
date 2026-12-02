@@ -1,17 +1,16 @@
 # OtaShelf
 
-Antarmuka web sederhana untuk menjalankan fitur scraper Otakudesu dari kode yang kamu kirim.
+OtaShelf memakai scraper Hidoristream yang diadaptasi ke struktur proyek ini. Nama dan susunan file lama dipertahankan, termasuk `otakudesu.js`; isi file tersebut sekarang menjadi adapter Hidoristream.
 
-## Fitur yang dipakai
+## Fitur
 
-- **Home** — mengambil anime ongoing dan complete dari halaman utama.
-- **Search** — mencari judul anime.
-- **Ongoing** — menampilkan daftar anime yang sedang tayang.
-- **Complete** — menampilkan daftar anime tamat.
-- **Detail** — menampilkan metadata, sinopsis, batch, dan daftar episode. Sesuai fungsi asli `animeLinks()`, detail juga mengambil info stream dan unduhan tiap episode secara paralel dengan batas 3 permintaan.
-- **Episode** — mengambil stream, pilihan kualitas, ukuran file, dan tautan host untuk satu episode.
-
-Ada cache singkat 45 detik agar navigasi berulang tidak terus meminta halaman yang sama. URL detail/episode dari API dibatasi ke domain `otakudesu.blog`.
+- **Home** — mengambil kartu anime dari halaman utama Hidoristream dan mengacak urutannya setiap kali home dimuat. Kartu pertama juga diusahakan tidak sama dengan pemuatan sebelumnya.
+- **Search** — mencari anime berdasarkan judul.
+- **Ongoing / Complete** — menyaring kartu yang ditemukan di beranda berdasarkan status atau nama section sumber.
+- **Detail anime** — mengambil metadata dan daftar episode, lalu mengurutkan episode secara menaik supaya dimulai dari episode 1.
+- **Pemutar** — embed episode pertama otomatis dimuat di bagian atas. Memilih episode lain mengganti embed pada tempat yang sama.
+- **Tanpa download** — parser tidak mengambil atau menampilkan daftar tautan unduhan.
+- **Cache singkat** — respons sumber disimpan di memori selama 60 detik untuk mengurangi permintaan berulang.
 
 ## Menjalankan
 
@@ -21,7 +20,7 @@ Persyaratan: Node.js 18 atau lebih baru.
 npm start
 ```
 
-Buka `http://localhost:3000` di browser. Tidak perlu `npm install` karena proyek ini memakai modul bawaan Node.js.
+Buka `http://localhost:3000` di browser. Tidak perlu `npm install` karena proyek memakai modul bawaan Node.js.
 
 Pengecekan sintaks:
 
@@ -34,16 +33,27 @@ npm run check
 | Method | Endpoint | Parameter |
 |---|---|---|
 | GET | `/api/home` | — |
-| GET | `/api/search?q=naruto` | `q` |
+| GET | `/api/search?q=one%20piece` | `q` |
 | GET | `/api/ongoing` | — |
 | GET | `/api/complete` | — |
-| GET | `/api/detail?url=https%3A%2F%2Fotakudesu.blog%2F...` | `url` |
-| GET | `/api/episode?url=https%3A%2F%2Fotakudesu.blog%2F...` | `url` |
+| GET | `/api/detail?slug=one-piece-subtitle-indonesia` | `slug` |
+| GET | `/api/episode?slug=one-piece-episode-1-subtitle-indonesia` | `slug` |
 
-Semua endpoint mengembalikan format `{ "status": true, "creator": "t.me/luyatiem", "data": ... }` atau `{ "status": false, "creator": "t.me/luyatiem", "error": ... }`.
+Format respons tetap `{ "status": true, "creator": "...", "data": ... }` atau `{ "status": false, "error": "..." }`.
+
+## Konfigurasi sumber
+
+Secara default scraper memakai `https://v10.hidoristream.online`. Domain dapat diganti melalui environment variable `HIDORISTREAM_BASE`. User-Agent dapat diganti melalui `HIDORISTREAM_UA`.
+
+Contoh:
+
+```bash
+HIDORISTREAM_BASE=https://v10.hidoristream.online npm start
+```
 
 ## Catatan
 
-- Parser mengambil struktur HTML dari situs sumber. Jika struktur situs berubah, parser mungkin perlu diperbarui.
-- Ketersediaan dan kualitas stream/tautan bergantung pada situs sumber dan host pihak ketiga.
-- Gunakan hanya sesuai aturan dan hak akses yang berlaku di wilayahmu. Proyek ini tidak menyimpan atau meng-host video.
+- Nama file `otakudesu.js` sengaja tidak diubah agar struktur proyek tetap sama; isinya sudah diganti menjadi scraper adapter Hidoristream.
+- Hasil parser bergantung pada struktur HTML dan ketersediaan situs sumber.
+- Pemutar mengambil URL embed utama dari halaman episode. Ketersediaan pemutaran tetap bergantung pada situs sumber dan browser.
+- Gunakan sumber hanya sesuai aturan dan hak akses yang berlaku.

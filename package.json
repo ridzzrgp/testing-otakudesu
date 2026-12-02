@@ -2,7 +2,7 @@
   "name": "otashelf",
   "version": "1.0.0",
   "private": true,
-  "description": "Browser anime sederhana berbasis scraper Otakudesu yang diberikan pengguna.",
+  "description": "Browser anime sederhana berbasis Hidoristream scraper.",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

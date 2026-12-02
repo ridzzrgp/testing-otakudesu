@@ -1,8 +1,10 @@
+'use strict';
+
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { URL } = require('url');
-const { otakudesu, episodeLinks, animeLinks, CREATOR } = require('./otakudesu');
+const { hidoristream, episodeLinks, animeLinks, CREATOR, normalizeSlug } = require('./otakudesu');
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_DIR = path.join(__dirname, 'public');
@@ -33,28 +35,21 @@ async function cached(key, task) {
   const value = await task();
   cache.set(key, { value, expiry: now + CACHE_TTL });
   if (cache.size > 100) {
-    for (const [k, entry] of cache) if (entry.expiry <= now) cache.delete(k);
+    for (const [keyName, entry] of cache) if (entry.expiry <= now) cache.delete(keyName);
     while (cache.size > 100) cache.delete(cache.keys().next().value);
   }
   return value;
 }
 
-function requiredParam(url, key) {
-  const value = (url.searchParams.get(key) || '').trim();
-  if (!value) throw new Error(`Parameter '${key}' wajib diisi.`);
-  return value;
-}
-
-function validateAnimeUrl(raw) {
-  let target;
-  try { target = new URL(raw); } catch { throw new Error('URL anime tidak valid.'); }
-  if (target.protocol !== 'https:' || target.hostname !== 'otakudesu.blog') {
-    throw new Error('URL hanya boleh dari https://otakudesu.blog.');
+function requiredParam(url, ...keys) {
+  for (const key of keys) {
+    const value = (url.searchParams.get(key) || '').trim();
+    if (value) return value;
   }
-  return target.href;
+  throw new Error(`Parameter '${keys[0]}' wajib diisi.`);
 }
 
-function serveStatic(req, res, pathname) {
+function serveStatic(res, pathname) {
   const fileMap = {
     '/': 'index.html',
     '/index.html': 'index.html',
@@ -64,8 +59,8 @@ function serveStatic(req, res, pathname) {
   const filename = fileMap[pathname];
   if (!filename) return false;
   const filePath = path.join(PUBLIC_DIR, filename);
-  fs.readFile(filePath, (err, data) => {
-    if (err) {
+  fs.readFile(filePath, (error, data) => {
+    if (error) {
       res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
       return res.end('File tidak ditemukan.');
     }
@@ -83,9 +78,11 @@ const server = http.createServer(async (req, res) => {
   const base = `http://${req.headers.host || 'localhost'}`;
   const url = new URL(req.url, base);
 
-  if (req.method !== 'GET') return sendJson(res, 405, { status: false, error: 'Method tidak didukung.' });
+  if (req.method !== 'GET') {
+    return sendJson(res, 405, { status: false, error: 'Method tidak didukung.' });
+  }
   if (!url.pathname.startsWith('/api/')) {
-    if (serveStatic(req, res, url.pathname)) return;
+    if (serveStatic(res, url.pathname)) return;
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
     return res.end('Halaman tidak ditemukan.');
   }
@@ -94,27 +91,28 @@ const server = http.createServer(async (req, res) => {
     let data;
     switch (url.pathname) {
       case '/api/home':
-        data = await cached('home', () => otakudesu('home'));
+        // Jangan cache hasil acak: urutan kartu harus berubah setiap home dibuka.
+        data = await hidoristream('home');
         break;
       case '/api/search': {
         const query = requiredParam(url, 'q');
-        data = await cached(`search:${query.toLowerCase()}`, () => otakudesu('search', query));
+        data = await cached(`search:${query.toLowerCase()}`, () => hidoristream('search', query));
         break;
       }
       case '/api/ongoing':
-        data = await cached('ongoing', () => otakudesu('ongoing'));
+        data = await cached('ongoing', () => hidoristream('ongoing'));
         break;
       case '/api/complete':
-        data = await cached('complete', () => otakudesu('complete'));
+        data = await cached('complete', () => hidoristream('complete'));
         break;
       case '/api/detail': {
-        const target = validateAnimeUrl(requiredParam(url, 'url'));
-        data = await cached(`detail:${target}`, () => animeLinks(target));
+        const slug = normalizeSlug(requiredParam(url, 'slug', 'id', 'url'));
+        data = await cached(`detail:${slug}`, () => animeLinks(slug));
         break;
       }
       case '/api/episode': {
-        const target = validateAnimeUrl(requiredParam(url, 'url'));
-        data = await cached(`episode:${target}`, () => episodeLinks(target));
+        const slug = normalizeSlug(requiredParam(url, 'slug', 'id', 'url'));
+        data = await cached(`episode:${slug}`, () => episodeLinks(slug));
         break;
       }
       default:
@@ -131,6 +129,7 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`OtaShelf berjalan di http://localhost:${PORT}`);
+  console.log(`Scraper aktif: Hidoristream (${CREATOR})`);
 });
 
 process.on('SIGINT', () => server.close(() => process.exit(0)));
