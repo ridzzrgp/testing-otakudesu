@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101010">
+  <meta name="description" content="Jelajahi katalog anime dari Otakudesu.">
+  <title>OtaShelf</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="OtaShelf home">
+      <span class="brand-mark">O</span>
+      <span>OtaShelf</span>
+    </a>
+    <nav class="nav" aria-label="Navigasi utama">
+      <button class="nav-link active" data-view="home">Beranda</button>
+      <button class="nav-link" data-view="ongoing">Ongoing</button>
+      <button class="nav-link" data-view="complete">Complete</button>
+    </nav>
+    <form class="search" id="searchForm">
+      <span class="search-icon" aria-hidden="true">⌕</span>
+      <input id="searchInput" type="search" placeholder="Cari anime..." autocomplete="off" aria-label="Cari anime">
+      <kbd>Enter</kbd>
+    </form>
+  </header>
+
+  <main class="main" id="main">
+    <section class="welcome" id="welcome">
+      <div>
+        <p class="eyebrow">KATALOG ANIME</p>
+        <h1>Temukan anime.</h1>
+        <p class="welcome-copy">Cari judul, lihat detail, lalu buka daftar episode.</p>
+      </div>
+      <span class="source-label">Sumber · Otakudesu</span>
+    </section>
+
+    <div id="status" class="status" role="status" aria-live="polite"></div>
+    <div id="content" aria-live="polite">
+      <div class="loading-line"><span></span>Memuat katalog...</div>
+    </div>
+  </main>
+
+  <footer class="footer">
+    <span>OtaShelf</span>
+    <span>Scraper oleh <a href="https://t.me/luyatiem" target="_blank" rel="noopener noreferrer">luyatiem</a> · Data dari situs sumber.</span>
+  </footer>
+
+  <script src="/app.js" defer></script>
+</body>
+</html>
