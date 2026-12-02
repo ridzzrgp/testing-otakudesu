@@ -141,7 +141,13 @@ h1 { margin: 0; font-size: clamp(27px, 4vw, 39px); line-height: 1.13; letter-spa
 .episode-extra { white-space: nowrap; }
 .episode-page-head { margin: 20px 0 22px; }
 .episode-page-head h1 { font-size: 27px; margin-top: 15px; }
-.player-box { background: #080808; border: 1px solid var(--line); border-radius: 10px; min-height: 90px; padding: 18px; display: flex; justify-content: space-between; gap: 14px; align-items: center; margin: 18px 0 25px; }
+.player-box { position: relative; width: 100%; aspect-ratio: 16 / 9; background: #080808; border: 1px solid var(--line); border-radius: 10px; min-height: 0; padding: 0; display: block; overflow: hidden; margin: 18px 0 25px; }
+.player-box iframe { display: block; width: 100%; height: 100%; border: 0; background: #080808; }
+.player-placeholder { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; color: var(--muted); text-align: center; padding: 20px; }
+.player-placeholder p { color: var(--muted); margin: 0; font-size: 12px; }
+.player-placeholder[hidden], .player-box iframe[hidden] { display: none; }
+.episode-row.active .episode-title { color: #fff; font-weight: 650; }
+.episode-row.active .episode-extra { color: #ddd; }
 .player-box p { color: var(--muted); margin: 4px 0 0; font-size: 12px; }
 .download-group { border-top: 1px solid var(--line); padding: 17px 0; }
 .download-group h3 { font-size: 14px; margin: 0 0 10px; font-weight: 600; }

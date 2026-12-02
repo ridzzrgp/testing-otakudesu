@@ -1,3 +1,5 @@
+'use strict';
+
 const content = document.getElementById('content');
 const statusBox = document.getElementById('status');
 const searchForm = document.getElementById('searchForm');
@@ -7,6 +9,8 @@ const navButtons = [...document.querySelectorAll('[data-view]')];
 let currentView = 'home';
 let currentDetail = null;
 let previousDetail = null;
+let episodeRequestToken = 0;
+let lastHomeFirstSlug = '';
 
 function escapeHtml(value = '') {
   return String(value).replace(/[&<>"']/g, char => ({
@@ -17,10 +21,36 @@ function escapeHtml(value = '') {
 function safeExternalUrl(raw) {
   try {
     const url = new URL(raw);
-    return ['http:', 'https:'].includes(url.protocol) ? url.href : '';
+    return url.protocol === 'https:' ? url.href : '';
   } catch {
     return '';
   }
+}
+
+function safeEmbedUrl(raw) {
+  try {
+    const url = new URL(raw);
+    if (url.protocol !== 'https:') return '';
+    const host = url.hostname.toLowerCase();
+    const allowed = host === 'hidoristream.my.id'
+      || host.endsWith('.hidoristream.my.id')
+      || host === 'hidoristream.online'
+      || host.endsWith('.hidoristream.online')
+      || host === 'player.abyssplayer.com'
+      || host === 'serh.4meplayer.online';
+    return allowed ? url.href : '';
+  } catch {
+    return '';
+  }
+}
+
+function shuffle(items) {
+  const output = [...items];
+  for (let index = output.length - 1; index > 0; index--) {
+    const randomIndex = Math.floor(Math.random() * (index + 1));
+    [output[index], output[randomIndex]] = [output[randomIndex], output[index]];
+  }
+  return output;
 }
 
 function showStatus(message = '') {
@@ -35,7 +65,9 @@ function loading(message = 'Memuat data...') {
 async function api(path) {
   const response = await fetch(path, { headers: { Accept: 'application/json' } });
   const payload = await response.json().catch(() => ({}));
-  if (!response.ok || !payload.status) throw new Error(payload.error || `Request gagal (${response.status})`);
+  if (!response.ok || !payload.status) {
+    throw new Error(payload.error || `Request gagal (${response.status})`);
+  }
   return payload.data;
 }
 
@@ -43,9 +75,11 @@ function setNav(view) {
   navButtons.forEach(button => button.classList.toggle('active', button.dataset.view === view));
 }
 
-function renderGrid(items, title, metaKey = 'episode') {
+function renderGrid(items, title, metaKey = 'status') {
   const cards = (items || []).filter(item => item && item.title && item.url);
-  if (!cards.length) return `<section class="section"><div class="section-head"><h2>${escapeHtml(title)}</h2><span>0 anime</span></div><div class="empty">Belum ada data untuk ditampilkan.</div></section>`;
+  if (!cards.length) {
+    return `<section class="section"><div class="section-head"><h2>${escapeHtml(title)}</h2><span>0 anime</span></div><div class="empty">Belum ada data untuk ditampilkan.</div></section>`;
+  }
 
   return `
     <section class="section">
@@ -53,14 +87,14 @@ function renderGrid(items, title, metaKey = 'episode') {
       <div class="grid">
         ${cards.map(item => {
           const thumb = safeExternalUrl(item.thumb);
-          const meta = item[metaKey] || item.episodes || item.score || item.date || '';
+          const meta = item[metaKey] || item.status || item.type || item.date || '';
           return `
             <button class="anime-card" data-detail="${escapeHtml(item.url)}" type="button">
               <div class="poster-wrap">
                 ${thumb ? `<img src="${escapeHtml(thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.style.display='none';this.nextElementSibling.hidden=false">` : ''}
                 <div class="poster-fallback" ${thumb ? 'hidden' : ''}>${escapeHtml((item.title || 'A').slice(0, 1).toUpperCase())}</div>
               </div>
-              <div class="card-meta"><span>${escapeHtml(item.date || item.day || '')}</span><span>${escapeHtml(meta)}</span></div>
+              <div class="card-meta"><span>${escapeHtml(item.date || '')}</span><span>${escapeHtml(meta)}</span></div>
               <span class="card-title">${escapeHtml(item.title)}</span>
             </button>`;
         }).join('')}
@@ -77,12 +111,20 @@ function bindDetailButtons() {
 async function loadHome() {
   currentView = 'home';
   currentDetail = null;
+  episodeRequestToken++;
   setNav('home');
   showStatus();
   loading('Mengambil katalog beranda...');
+
   try {
     const data = await api('/api/home');
-    content.innerHTML = renderGrid(data.ongoing, 'Sedang tayang', 'episode') + renderGrid(data.complete, 'Anime tamat', 'episodes');
+    const randomized = shuffle(data.items || []);
+    if (randomized.length > 1 && randomized[0].slug === lastHomeFirstSlug) {
+      const alternate = randomized.findIndex(item => item.slug !== lastHomeFirstSlug);
+      if (alternate > 0) [randomized[0], randomized[alternate]] = [randomized[alternate], randomized[0]];
+    }
+    lastHomeFirstSlug = randomized[0]?.slug || '';
+    content.innerHTML = renderGrid(randomized, 'Jelajahi anime', 'status');
     bindDetailButtons();
   } catch (error) {
     content.innerHTML = '<div class="empty">Katalog tidak dapat dimuat.</div>';
@@ -93,12 +135,14 @@ async function loadHome() {
 async function loadList(view) {
   currentView = view;
   currentDetail = null;
+  episodeRequestToken++;
   setNav(view);
   showStatus();
   loading(view === 'ongoing' ? 'Mengambil anime ongoing...' : 'Mengambil anime complete...');
+
   try {
     const data = await api(`/api/${view}`);
-    content.innerHTML = renderGrid(data, view === 'ongoing' ? 'Sedang tayang' : 'Anime tamat', view === 'ongoing' ? 'episode' : 'episodes');
+    content.innerHTML = renderGrid(shuffle(data || []), view === 'ongoing' ? 'Sedang tayang' : 'Anime complete', 'status');
     bindDetailButtons();
   } catch (error) {
     content.innerHTML = '<div class="empty">Daftar anime tidak dapat dimuat.</div>';
@@ -111,9 +155,11 @@ async function searchAnime(query) {
   if (!query) return;
   currentView = 'search';
   currentDetail = null;
+  episodeRequestToken++;
   setNav('');
   showStatus();
   loading(`Mencari “${query}”...`);
+
   try {
     const data = await api(`/api/search?q=${encodeURIComponent(query)}`);
     content.innerHTML = renderGrid(data, `Hasil pencarian: ${query}`, 'status');
@@ -124,38 +170,43 @@ async function searchAnime(query) {
   }
 }
 
+function episodeLabel(episode, index) {
+  const number = episode.number || index + 1;
+  return episode.title || `Episode ${number}`;
+}
+
 function renderDetail(detail) {
-  const poster = safeExternalUrl(detail.thumb);
-  const fields = [
-    detail.status && `Status: ${detail.status}`,
-    detail.skor && `Skor: ${detail.skor}`,
-    detail.genre && `Genre: ${detail.genre}`
-  ].filter(Boolean);
-  const episodes = detail.episodes || [];
+  const episodes = [...(detail.episodes || [])];
+  episodes.sort((a, b) => {
+    const getNumber = episode => {
+      const match = String(episode.number || episode.title || '').match(/\d+(?:\.\d+)?/);
+      return match ? Number(match[0]) : Number.POSITIVE_INFINITY;
+    };
+    return getNumber(a) - getNumber(b);
+  });
+  detail.episodes = episodes;
 
   content.innerHTML = `
     <button class="back-button" id="backButton" type="button">← Kembali</button>
-    <section class="detail-top">
-      ${poster ? `<img class="detail-poster" src="${escapeHtml(poster)}" alt="Poster ${escapeHtml(detail.title || 'anime')}" referrerpolicy="no-referrer">` : '<div class="detail-poster poster-fallback">A</div>'}
-      <div class="detail-info">
-        <p class="eyebrow">DETAIL ANIME</p>
-        <h1>${escapeHtml(detail.title || 'Tanpa judul')}</h1>
-        <div class="tags">${fields.map(field => `<span class="tag">${escapeHtml(field)}</span>`).join('')}</div>
-        <div class="synopsis">${escapeHtml(detail.sinopsis || 'Sinopsis tidak tersedia.')}</div>
-        ${detail.batch ? `<div class="detail-actions"><a class="action-link" href="${escapeHtml(safeExternalUrl(detail.batch))}" target="_blank" rel="noopener noreferrer">Buka batch ↗</a></div>` : ''}
-      </div>
+    <div class="episode-page-head">
+      <p class="eyebrow">HIDORISTREAM</p>
+      <h1>${escapeHtml(detail.title || 'Anime')}</h1>
+    </div>
+    <section class="player-box" id="playerBox">
+      <iframe id="animePlayer" title="Pemutar anime" allow="autoplay; encrypted-media; fullscreen; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin" loading="eager" hidden></iframe>
+      <div class="player-placeholder" id="playerPlaceholder"><span class="spinner"></span><p>Memuat episode pertama...</p></div>
     </section>
     <section class="section">
-      <div class="section-head"><h2>Daftar episode</h2><span>${episodes.length} episode</span></div>
+      <div class="section-head"><h2>Daftar episode</h2><span>${episodes.length} episode · mulai dari 1</span></div>
       <div class="episodes-list">
         ${episodes.length ? episodes.map((episode, index) => {
-          const downloadCount = (episode.downloads || []).reduce((sum, group) => sum + (group.links || []).length, 0);
-          return `<div class="episode-row">
-            <button class="episode-open" type="button" data-episode="${escapeHtml(episode.url)}">
-              <span class="episode-title">${escapeHtml(episode.title || `Episode ${index + 1}`)}</span>
+          const slug = episode.slug || episode.url;
+          return `<div class="episode-row" data-episode-row="${escapeHtml(slug)}">
+            <button class="episode-open" type="button" data-episode="${escapeHtml(slug)}">
+              <span class="episode-title">${escapeHtml(episodeLabel(episode, index))}</span>
               <span class="episode-date">${escapeHtml(episode.date || '')}</span>
             </button>
-            <span class="episode-extra">${downloadCount ? `${downloadCount} tautan` : 'Detail →'}</span>
+            <span class="episode-extra">Putar →</span>
           </div>`;
         }).join('') : '<div class="empty">Episode belum ditemukan.</div>'}
       </div>
@@ -163,71 +214,74 @@ function renderDetail(detail) {
 
   document.getElementById('backButton').addEventListener('click', () => restorePrevious());
   content.querySelectorAll('[data-episode]').forEach(button => {
-    button.addEventListener('click', () => openEpisode(button.dataset.episode));
+    button.addEventListener('click', () => playEpisode(button.dataset.episode));
   });
 }
 
-async function openDetail(url) {
+async function openDetail(slug) {
   previousDetail = { view: currentView, query: searchInput.value };
   currentView = 'detail';
+  currentDetail = null;
+  episodeRequestToken++;
   setNav('');
   showStatus();
-  loading('Mengambil detail dan data episode...');
+  loading('Mengambil detail anime dan daftar episode...');
+
   try {
-    const detail = await api(`/api/detail?url=${encodeURIComponent(url)}`);
+    const detail = await api(`/api/detail?slug=${encodeURIComponent(slug)}`);
     currentDetail = detail;
     renderDetail(detail);
+
+    const firstEpisode = detail.episodes?.[0];
+    if (firstEpisode) {
+      await playEpisode(firstEpisode.slug || firstEpisode.url);
+    } else {
+      const placeholder = document.getElementById('playerPlaceholder');
+      if (placeholder) placeholder.innerHTML = '<p>Episode belum tersedia.</p>';
+    }
   } catch (error) {
     content.innerHTML = '<div class="empty">Detail anime tidak dapat dimuat.</div>';
     showStatus(error.message);
   }
 }
 
-async function openEpisode(url) {
-  showStatus();
-  loading('Mengambil stream dan tautan episode...');
-  try {
-    const episode = await api(`/api/episode?url=${encodeURIComponent(url)}`);
-    renderEpisode(episode);
-  } catch (error) {
-    content.innerHTML = '<div class="empty">Data episode tidak dapat dimuat.</div>';
-    showStatus(error.message);
-  }
-}
+async function playEpisode(slug) {
+  if (!currentDetail || !slug) return;
+  const requestId = ++episodeRequestToken;
+  const player = document.getElementById('animePlayer');
+  const placeholder = document.getElementById('playerPlaceholder');
+  if (!player || !placeholder) return;
 
-function renderEpisode(episode) {
-  const stream = safeExternalUrl(episode.stream);
-  const downloads = episode.downloads || [];
-  const links = episode.links || [];
-  content.innerHTML = `
-    <div class="episode-page-head">
-      <button class="back-button" id="episodeBack" type="button">← Kembali ke anime</button>
-      <p class="eyebrow" style="margin-top:22px">EPISODE</p>
-      <h1>${escapeHtml(episode.title || 'Episode')}</h1>
-    </div>
-    <section class="player-box">
-      <div><strong>Pemutar</strong><p>${stream ? 'Stream tersedia dari sumber eksternal.' : 'Tautan stream tidak ditemukan pada halaman ini.'}</p></div>
-      ${stream ? `<a class="action-link" href="${escapeHtml(stream)}" target="_blank" rel="noopener noreferrer">Buka stream ↗</a>` : ''}
-    </section>
-    <section class="section">
-      <div class="section-head"><h2>Unduhan</h2><span>${downloads.length} pilihan kualitas</span></div>
-      ${downloads.length ? downloads.map(group => `
-        <div class="download-group">
-          <h3>${escapeHtml(group.quality || 'Kualitas')} <span class="episode-date">${escapeHtml(group.size || '')}</span></h3>
-          <div class="download-links">${(group.links || []).map(link => {
-            const href = safeExternalUrl(link.url);
-            return href ? `<a class="action-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.host || 'Buka tautan')} ↗</a>` : '';
-          }).join('')}</div>
-        </div>`).join('') : '<div class="empty">Pilihan unduhan tidak ditemukan.</div>'}
-      ${links.length ? `<div class="download-group"><h3>Tautan lain</h3><div class="download-links">${links.map(link => {
-        const href = safeExternalUrl(link.url);
-        return href ? `<a class="action-link" href="${escapeHtml(href)}" target="_blank" rel="noopener noreferrer">${escapeHtml(link.host || 'Buka tautan')} ↗</a>` : '';
-      }).join('')}</div></div>` : ''}
-    </section>`;
-  document.getElementById('episodeBack').addEventListener('click', () => {
-    if (currentDetail) renderDetail(currentDetail);
-    else restorePrevious();
-  });
+  player.hidden = true;
+  placeholder.hidden = false;
+  placeholder.innerHTML = '<span class="spinner"></span><p>Memuat embed episode...</p>';
+  showStatus();
+
+  try {
+    const episode = await api(`/api/episode?slug=${encodeURIComponent(slug)}`);
+    if (requestId !== episodeRequestToken || !currentDetail) return;
+
+    const embed = safeEmbedUrl(episode.embedUrl);
+    if (!embed) throw new Error('Embed utama tidak tersedia atau domain embed tidak dikenali.');
+
+    player.src = embed;
+    player.title = episode.title || 'Pemutar anime';
+    player.hidden = false;
+    placeholder.hidden = true;
+
+    content.querySelectorAll('[data-episode-row]').forEach(row => {
+      const active = row.dataset.episodeRow === slug;
+      row.classList.toggle('active', active);
+      const extra = row.querySelector('.episode-extra');
+      if (extra) extra.textContent = active ? 'Sedang diputar' : 'Putar →';
+    });
+  } catch (error) {
+    if (requestId !== episodeRequestToken) return;
+    placeholder.hidden = false;
+    placeholder.innerHTML = `<p>${escapeHtml(error.message)}</p>`;
+    player.removeAttribute('src');
+    player.hidden = true;
+  }
 }
 
 function restorePrevious() {
