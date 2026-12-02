@@ -1,0 +1,14 @@
+{
+  "name": "otashelf",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Browser anime sederhana berbasis scraper Otakudesu yang diberikan pengguna.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "check": "node --check server.js && node --check otakudesu.js && node --check public/app.js"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}
